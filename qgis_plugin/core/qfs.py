@@ -89,6 +89,13 @@ def _text(s):
         return s
 
 
+def _ro(gpkg):
+    """GeoPackage nur lesend öffnen; URI korrekt kodiert (auch E:\\…, #, %)."""
+    import pathlib
+    return sqlite3.connect(pathlib.Path(gpkg).resolve().as_uri() + "?mode=ro",
+                           uri=True)
+
+
 def _sql(wert):
     return "'" + str(wert).replace("'", "''") + "'"
 
@@ -146,7 +153,7 @@ def flaechen(art):
     Rückgabe: Liste von dicts {fid, id_place, nat_id, name}
     """
     gpkg = os.path.join(VORLAGE_DIR, "QFS_bv.gpkg")
-    con = sqlite3.connect(f"file:{gpkg}?mode=ro", uri=True)
+    con = _ro(gpkg)
     try:
         if art == "star":
             rows = con.execute(
@@ -544,7 +551,7 @@ def pruefen(gpkg):
 
 def arten_ohne_revier(gpkg):
     """Beobachtete Arten ohne Papierrevier (Nahrungsgast/Durchzügler?)."""
-    con = sqlite3.connect(f"file:{gpkg}?mode=ro", uri=True)
+    con = _ro(gpkg)
     try:
         beob = {r[0] for r in con.execute(
             "SELECT DISTINCT Vogel_Art FROM Vogelbeobachtungen") if r[0]}
@@ -642,7 +649,7 @@ def lanuk_export(gpkg, feedback=None, context=None):
 
 
 def nat_id_und_jahr(gpkg):
-    con = sqlite3.connect(f"file:{gpkg}?mode=ro", uri=True)
+    con = _ro(gpkg)
     try:
         ids = [r[0] for r in con.execute(
             "SELECT DISTINCT NAT_ID FROM Untersuchungsgebiet") if r[0]]
@@ -720,39 +727,58 @@ def qfs_gpkgs_suchen(ordner, max_tiefe=4):
     return sorted(treffer)
 
 
+# Elemente eines <maplayer>, die zum Stil gehören (Symbolik, Beschriftung)
+_STIL_TAGS = ("renderer-v2", "labeling", "customproperties", "blendMode",
+              "featureBlendMode", "layerOpacity", "layerGeometryType",
+              "previewExpression", "mapTip", "selection", "flags")
+_MAX_QGS = 100 * 1024 * 1024          # Schutz gegen übergroße .qgs in der .qgz
+
+
 def stil_aus_qgz(qgz, layername, stilname=None):
     """
     Stil eines Layers aus einer QFS-.qgz als QDomDocument (<qgis>…</qgis>).
     stilname None = aktueller Stil des Layers. Liest nur das XML, lädt
     keine Layer.
+
+    Geparst wird mit QDomDocument (wie QGIS selbst): keine externen
+    Entitäten, keine DTD-Auflösung – deshalb kein xml.etree.
     """
     from qgis.PyQt.QtXml import QDomDocument
-    import xml.etree.ElementTree as ET
     with zipfile.ZipFile(qgz) as z:
-        qgs = [n for n in z.namelist() if n.lower().endswith(".qgs")][0]
-        root = ET.fromstring(z.read(qgs))
-    for ml in root.iter("maplayer"):
-        if ml.findtext("layername") != layername:
+        namen = [i for i in z.infolist() if i.filename.lower().endswith(".qgs")]
+        if not namen or namen[0].file_size > _MAX_QGS:
+            return None
+        daten = z.read(namen[0])
+    quelle = QDomDocument()
+    ergebnis = quelle.setContent(daten)
+    if not (ergebnis[0] if isinstance(ergebnis, tuple) else ergebnis):
+        return None
+    root = quelle.documentElement()
+    layer = root.elementsByTagName("maplayer")
+    for i in range(layer.count()):
+        ml = layer.at(i).toElement()
+        if ml.firstChildElement("layername").text() != layername:
             continue
-        sm = ml.find("map-layer-style-manager")
-        aktuell = sm.get("current") if sm is not None else None
-        if stilname and stilname != aktuell and sm is not None:
-            for s in sm:
-                if s.get("name") == stilname:
-                    q = s.find("qgis")
-                    if q is not None:
-                        doc = QDomDocument()
-                        doc.setContent(ET.tostring(q, encoding="unicode"))
-                        return doc
-        qgis_el = ET.Element("qgis", {"version": root.get("version", "")})
-        for kind in ml:
-            if kind.tag in ("renderer-v2", "labeling", "customproperties",
-                            "blendMode", "featureBlendMode", "layerOpacity",
-                            "layerGeometryType", "previewExpression",
-                            "mapTip", "selection", "flags"):
-                qgis_el.append(kind)
+        sm = ml.firstChildElement("map-layer-style-manager")
+        aktuell = sm.attribute("current") if not sm.isNull() else None
         doc = QDomDocument()
-        doc.setContent(ET.tostring(qgis_el, encoding="unicode"))
+        if stilname and stilname != aktuell and not sm.isNull():
+            s = sm.firstChildElement("map-layer-style")
+            while not s.isNull():
+                if s.attribute("name") == stilname:
+                    q = s.firstChildElement("qgis")
+                    if not q.isNull():
+                        doc.appendChild(doc.importNode(q, True))
+                        return doc
+                s = s.nextSiblingElement("map-layer-style")
+        qgis_el = doc.createElement("qgis")
+        qgis_el.setAttribute("version", root.attribute("version"))
+        doc.appendChild(qgis_el)
+        kind = ml.firstChildElement()
+        while not kind.isNull():
+            if kind.tagName() in _STIL_TAGS:
+                qgis_el.appendChild(doc.importNode(kind, True))
+            kind = kind.nextSiblingElement()
         return doc
     return None
 
