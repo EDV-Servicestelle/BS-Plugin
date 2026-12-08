@@ -29,18 +29,21 @@ from .core import qfs
 
 
 class _Rueckmeldung(QgsProcessingFeedback):
-    """Meldungen der LökPlan-Modelle ins Protokoll durchreichen."""
+    """
+    Meldungen der LökPlan-Modelle ins Protokoll durchreichen – nur die,
+    die für die Station etwas bedeuten. Bewusst sprachunabhängig: QGIS
+    meldet je nach Spracheinstellung deutsch oder englisch.
+
+    * Fortschritts- und Ergebnisinfos (pushInfo) werden nicht gezeigt.
+    * Warnungen nur, wenn sie von LökPlan stammen (Rahmen aus „####“) –
+      technische Hinweise wie „Aliase für temporäre Layer …“ entfallen.
+    * Fehler nur, wenn sie den Lauf abbrechen (fatalError). Nicht
+      zuordenbare Objekte beim Zusammenführen sind im Modell normal.
+    """
 
     def __init__(self, log):
         super().__init__()
         self._log = log
-
-    # Technische Meldungen der Modelle, die für die Station nichts bedeuten
-    _RAUSCHEN = ("Aliases are not", "Comments are not", "Results:",
-                 "feature(s) from input layer", "Condition ")
-
-    def _wichtig(self, text):
-        return text.strip() and not any(r in text for r in self._RAUSCHEN)
 
     @staticmethod
     def _bereinigt(text):
@@ -49,23 +52,22 @@ class _Rueckmeldung(QgsProcessingFeedback):
         return "\n  ".join(z for z in zeilen if z and not set(z) <= {"#"})
 
     def pushWarning(self, text):
-        if not self._wichtig(text):
+        if "#####" not in text:
             return
         text = self._bereinigt(text)
-        # Den LökPlan-Hinweis auf „rot gedruckte Anzahlen“ ersetzt die
-        # Artenliste nach dem Lauf (die Zahlen erscheinen hier nicht)
+        # Den Hinweis auf „rot gedruckte Anzahlen“ ersetzt die Artenliste
+        # nach dem Lauf (die Zahlen erscheinen hier nicht)
         if "in rot gedruckten Anzahlen" in text or \
-                text.startswith("Revieranzahl gesamt"):
+                text.startswith("Revieranzahl gesamt") or not text.strip():
             return
         self._log(f"⚠ {text}")
 
     def reportError(self, text, fatalError=False):
-        if self._wichtig(text):
+        if fatalError and text.strip():
             self._log(f"✗ {text}")
 
     def pushInfo(self, text):
-        if self._wichtig(text):
-            self._log(f"  {text}")
+        return
 
 
 class QfsAbgabeDialog(QDialog):
@@ -110,7 +112,9 @@ class QfsAbgabeDialog(QDialog):
             ("3  LANUK-Export", self._export,
              "Papierreviere.shp und Abundanzliste.xlsx im Ordner LANUV-Export."),
             ("4  Abgabepaket", self._paket,
-             "ZIP mit allen Dateien für das LANUK und Mailtext."),
+             "ZIP mit allen Dateien für das LANUK (Shapefile/xlsx wie von "
+             "LökPlan vorgegeben, dazu ein GeoPackage mit vollen Feldnamen) "
+             "und Mailtext."),
         ]
         for i, (titel, slot, text) in enumerate(schritte):
             b = QPushButton(titel)
@@ -224,8 +228,19 @@ class QfsAbgabeDialog(QDialog):
                 return
         if self._modell("Listen erstellen",
                         lambda fb: qfs.modell_ausfuehren("Erstelle_Listen", fb)):
-            self._log("✓ Abundanz- und Begehungsliste gefüllt. Bitte in der QFS "
-                      "Nahrungsgäste/Durchzügler und Kartiergänge prüfen.")
+            self._log("✓ Abundanzliste gefüllt (LökPlan-Modell).")
+            # Die Begehungsliste füllt das Modell nicht (bei LökPlan nur der
+            # NaturaList-Import) – bei Erfassung mit QField übernehmen wir das
+            n = qfs.begehungsliste_fuellen(self.gpkg)
+            if n is None:
+                self._log("  Begehungsliste war schon ausgefüllt – unverändert.")
+            else:
+                self._log(f"✓ Begehungsliste aus den Beobachtungen gefüllt: {n} "
+                          "Begehung(en). Uhrzeiten = erste/letzte Beobachtung, "
+                          "bitte prüfen.")
+            self._neu_laden()
+            self._log("  Bitte in der QFS Nahrungsgäste/Durchzügler markieren und "
+                      "Kartiergänge/Uhrzeiten prüfen.")
             ohne = qfs.arten_ohne_revier(self.gpkg)
             if ohne:
                 self._log(f"⚠ {len(ohne)} beobachtete Art(en) ohne Revier – in der "

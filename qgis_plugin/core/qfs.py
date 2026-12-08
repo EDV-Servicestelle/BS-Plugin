@@ -434,6 +434,16 @@ def pruefen(gpkg):
           f"Beobachtungen aus mehreren Jahren: {sorted(jahre)}")
     kartierjahr = max(jahre) if jahre else None
 
+    # Artkürzel laut Referenzliste (für die KENNUNG-Prüfung)
+    kuerzel = {}
+    try:
+        con = _ro(gpkg)
+        kuerzel = {r[0]: r[1] for r in con.execute(
+            "SELECT name, kuerzel FROM Referenzliste_Arten")}
+        con.close()
+    except sqlite3.Error:
+        pass
+
     # Reviere
     kennungen = {}
     reviere = list(pr.getFeatures())
@@ -505,7 +515,10 @@ def pruefen(gpkg):
             if not teile:
                 m("Warnung", obj, "KENNUNG entspricht nicht dem ÖFS-Schema")
             else:
-                jahr, _kz, _nr, suffix = teile
+                jahr, kz, _nr, suffix = teile
+                if art and kuerzel.get(art) and kz != kuerzel[art]:
+                    m("Fehler", obj, f"Artkürzel in der KENNUNG ({kz}) passt nicht "
+                      f"zu {art} ({kuerzel[art]})")
                 soll = {"I": "", "R": "R", "A": "A"}.get(str(f["Lage"]), "")
                 if suffix != soll:
                     m("Warnung", obj, f"Endung der KENNUNG passt nicht zur Lage "
@@ -534,7 +547,8 @@ def pruefen(gpkg):
         leer = sum(1 for f in bl.getFeatures()
                    if f["Kartiergang"] in (None, "") or str(f["Kartiergang"]) == "NULL")
         if bl.featureCount() == 0:
-            m("Info", "Begehungsliste", "Noch leer – wird mit „Listen erstellen“ gefüllt")
+            m("Info", "Begehungsliste", "Noch leer – wird mit „Listen erstellen“ "
+              "aus den Beobachtungen gefüllt")
         elif leer:
             m("Warnung", "Begehungsliste", f"{leer} Begehung(en) ohne Kartiergang")
     al = _lade(gpkg, "Abundanzliste")
@@ -551,6 +565,56 @@ def pruefen(gpkg):
               f"Revierzahl, nicht den Wert je 100 ha (UG {ha:.1f} ha, Faktor "
               f"{100 / ha:.3f}). Bei Bedarf mit LökPlan/LANUK klären.")
     return meld
+
+
+def begehungsliste_fuellen(gpkg):
+    """
+    Begehungsliste aus den Vogelbeobachtungen füllen, falls sie leer ist –
+    je Beobachtungstag eine Zeile wie beim NaturaList-Import von LökPlan:
+    Kartiergang (häufigster Wert des Tages), Datum, VON/BIS (erste/letzte
+    Beobachtung), Nachtbegehung (Kartiergang N…).
+    Rückgabe: Anzahl angelegter Zeilen, None wenn die Liste schon Einträge hat.
+    """
+    from qgis.core import QgsVectorLayer, QgsFeature
+    from qgis.PyQt.QtCore import QDate
+    bl = QgsVectorLayer(f"{gpkg}|layername=Begehungsliste", "bl", "ogr")
+    if not bl.isValid():
+        raise RuntimeError("Tabelle Begehungsliste nicht lesbar")
+    if bl.featureCount() > 0:
+        return None
+    con = _ro(gpkg)
+    try:
+        rows = con.execute(
+            "SELECT substr(Zeitstempel_Beobachtung, 1, 10) AS tag, "
+            "MIN(substr(Zeitstempel_Beobachtung, 12, 8)), "
+            "MAX(substr(Zeitstempel_Beobachtung, 12, 8)) "
+            "FROM Vogelbeobachtungen WHERE Zeitstempel_Beobachtung IS NOT NULL "
+            "GROUP BY tag ORDER BY tag").fetchall()
+        kg = {}
+        for tag, gang, n in con.execute(
+                "SELECT substr(Zeitstempel_Beobachtung, 1, 10), kartiergang, "
+                "COUNT(*) FROM Vogelbeobachtungen "
+                "WHERE kartiergang IS NOT NULL GROUP BY 1, 2"):
+            if tag not in kg or n > kg[tag][1]:
+                kg[tag] = (gang, n)
+    finally:
+        con.close()
+    feats = []
+    for tag, von, bis in rows:
+        d = QDate.fromString(tag, "yyyy-MM-dd")
+        if not d.isValid():
+            continue
+        f = QgsFeature(bl.fields())
+        gang = kg.get(tag, ("", 0))[0] or ""
+        f["Kartiergang"] = gang
+        f["Datum"] = d
+        f["VON"] = (von or "")[:8]
+        f["BIS"] = (bis or "")[:8]
+        f["Nachtbegehung"] = str(gang).upper().startswith("N")
+        feats.append(f)
+    if feats and not bl.dataProvider().addFeatures(feats)[0]:
+        raise RuntimeError("Begehungsliste konnte nicht geschrieben werden")
+    return len(feats)
 
 
 def arten_ohne_revier(gpkg):
@@ -664,18 +728,63 @@ def nat_id_und_jahr(gpkg):
     return "+".join(ids) or "ohne-UG", (j or str(_dt.date.today().year))
 
 
+# Tabellen des Abgabe-GeoPackages (zusätzlich zu Shapefile/xlsx)
+ABGABE_TABELLEN = ("Papierreviere", "Abundanzliste", "Begehungsliste",
+                   "Untersuchungsgebiet")
+
+
+def abgabe_name(gpkg):
+    nat_id, jahr = nat_id_und_jahr(gpkg)
+    return re.sub(r"[^A-Za-z0-9_.+-]", "_", f"LANUK-Abgabe_QFS_{nat_id}_{jahr}")
+
+
+def abgabe_gpkg(gpkg):
+    """
+    Abgabe-GeoPackage neben der QFS_bv.gpkg: Papierreviere (mit ATOM_ID),
+    Abundanzliste, Begehungsliste und Untersuchungsgebiet mit vollen
+    Feldnamen und Texten – anders als im Shapefile (10 Zeichen, 254 Zeichen).
+    Ersetzt ein vorhandenes. Rückgabe: Pfad.
+    """
+    from qgis.core import (QgsVectorLayer, QgsVectorFileWriter,
+                           QgsCoordinateTransformContext)
+    ziel = os.path.join(os.path.dirname(gpkg), abgabe_name(gpkg) + ".gpkg")
+    if os.path.exists(ziel):
+        os.remove(ziel)
+    erste = True
+    for tab in ABGABE_TABELLEN:
+        lyr = QgsVectorLayer(f"{gpkg}|layername={tab}", tab, "ogr")
+        if not lyr.isValid():
+            continue
+        opt = QgsVectorFileWriter.SaveVectorOptions()
+        opt.driverName = "GPKG"
+        opt.layerName = tab
+        opt.fileEncoding = "UTF-8"
+        opt.actionOnExistingFile = (
+            QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteFile if erste
+            else QgsVectorFileWriter.ActionOnExistingFile.CreateOrOverwriteLayer)
+        res = QgsVectorFileWriter.writeAsVectorFormatV3(
+            lyr, ziel, QgsCoordinateTransformContext(), opt)
+        fehler = res[0] if isinstance(res, (tuple, list)) else res
+        if fehler != QgsVectorFileWriter.WriterError.NoError:
+            text = res[1] if isinstance(res, (tuple, list)) and len(res) > 1 else fehler
+            raise RuntimeError(f"Abgabe-GeoPackage, Tabelle {tab}: {text}")
+        erste = False
+    return ziel
+
+
 def abgabe_paket(gpkg, geojson=None):
     """
     ZIP für das LANUK mit allen Dateien laut Schulung (Folie 18):
     Abundanzliste.xlsx, Papierreviere.shp (+ Hilfsdateien), QFS_bv.gpkg,
     QFS_bv.qgz und – falls vorhanden – der NaturaList-/ornitho-GeoJSON.
+    Zusätzlich das Abgabe-GeoPackage (abgabe_gpkg) mit vollen Feldnamen.
     Rückgabe: (zip_pfad, fehlende_dateien)
     """
     ordner = os.path.dirname(gpkg)
     export = export_ordner(gpkg)
-    nat_id, jahr = nat_id_und_jahr(gpkg)
-    name = re.sub(r"[^A-Za-z0-9_.+-]", "_", f"LANUK-Abgabe_QFS_{nat_id}_{jahr}")
+    name = abgabe_name(gpkg)
     ziel = os.path.join(ordner, name + ".zip")
+    abgabe = abgabe_gpkg(gpkg)
     dateien = [(os.path.join(export, "Abundanzliste.xlsx"), "Abundanzliste.xlsx")]
     if os.path.isdir(export):
         for f in sorted(os.listdir(export)):
@@ -683,7 +792,8 @@ def abgabe_paket(gpkg, geojson=None):
                 dateien.append((os.path.join(export, f), f))
     else:
         dateien.append((os.path.join(export, "Papierreviere.shp"), "Papierreviere.shp"))
-    dateien += [(os.path.join(ordner, "QFS_bv.qgz"), "QFS_bv.qgz")]
+    dateien += [(os.path.join(ordner, "QFS_bv.qgz"), "QFS_bv.qgz"),
+                (abgabe, os.path.basename(abgabe))]
     if geojson and os.path.isfile(geojson):
         dateien.append((geojson, os.path.basename(geojson)))
     fehlend = [n for p, n in dateien if not os.path.isfile(p)]
@@ -710,9 +820,13 @@ def mail_text(gpkg, station=""):
             f"Betreff: Abgabe Brutvogelkartierung (QFS) {nat_id} {jahr}\n\n"
             "Sehr geehrte Damen und Herren,\n\n"
             f"anbei erhalten Sie die Ergebnisse der Brutvogelkartierung {jahr} "
-            f"für die Fläche {nat_id}: Abundanzliste, Papierreviere "
+            f"für die Fläche {nat_id}: Abundanzliste (xlsx), Papierreviere "
             "(Shapefile mit ATOM-IDs) sowie das QFS-Projekt (QFS_bv.gpkg, "
-            "QFS_bv.qgz).\n\nMit freundlichen Grüßen\n" + (station or ""))
+            "QFS_bv.qgz). Zusätzlich liegt ein GeoPackage "
+            f"({abgabe_name(gpkg)}.gpkg) mit Papierrevieren, Abundanzliste, "
+            "Begehungsliste und Untersuchungsgebiet bei – mit vollständigen "
+            "Feldnamen, die im Shapefile auf 10 Zeichen gekürzt werden."
+            "\n\nMit freundlichen Grüßen\n" + (station or ""))
 
 
 # ── Stationsprojekt: Reviere lesend einbinden ─────────────────────────────
