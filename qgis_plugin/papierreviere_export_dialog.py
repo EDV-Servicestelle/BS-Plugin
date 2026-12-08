@@ -7,6 +7,9 @@ Brutvogel-Fachschale in Fundpunkte-Einträge (Fund-Layer).
 Mapping:
   Papierreviere.Vogel_Art  → Artname (via wiss. Name / dt. Name in Referenzen)
   Papierreviere.Anzahl     → Anzahl
+  Papierreviere.ATOM_ID    → Artname (entityid, QFS); sonst über den Namen
+  Papierreviere.uuid       → Kennung (erneutes Übernehmen legt keine Doppel an)
+  Papierreviere.KENNUNG    → Bemerkung („Papierrevier …“)
   Papierreviere.Bemerkung  → Bemerkung
   Centroid(geom)           → geom (Point)
   Artengruppe              → '165844'  (Vögel)
@@ -311,6 +314,7 @@ class PapierreviereExportDialog(QDialog):
 
         # Referenz aufbauen: wiss_name / Name_deutsch → entityid
         art_lookup = {}   # _normalize(name) → (entityid, orig_term)
+        art_eids   = {}   # entityid → Name_deutsch (QFS-ATOM_ID = entityid)
         if ref_lyr:
             for feat in ref_lyr.getFeatures():
                 eid  = str(feat.attribute("entityid") or "")
@@ -318,6 +322,17 @@ class PapierreviereExportDialog(QDialog):
                 de   = (feat.attribute("Name_deutsch") or "").strip()
                 if wiss: art_lookup[_normalize(wiss)] = (eid, wiss)
                 if de:   art_lookup[_normalize(de)]   = (eid, de)
+                if eid:  art_eids[eid] = de or wiss
+
+        # Bereits übernommene Reviere (Kennung = uuid des Papierreviers)
+        vorhandene = set()
+        if dst_lyr.fields().indexFromName("Kennung") >= 0:
+            for f in dst_lyr.getFeatures():
+                k = f.attribute("Kennung")
+                if k:
+                    vorhandene.add(str(k))
+        src_felder = src_lyr.fields().names()
+        doppelt = 0
 
         # CRS-Transformation Source → Ziel
         src_crs = src_lyr.crs()
@@ -351,7 +366,23 @@ class PapierreviereExportDialog(QDialog):
                 skipped += 1
                 continue
 
-            art_eid, matched_term, lev_dist = _fuzzy_match(vogel_art_raw, art_lookup)
+            # QFS: ATOM_ID entspricht der entityid der Artenliste
+            atom = (str(pr_feat.attribute("ATOM_ID") or "").strip()
+                    if "ATOM_ID" in src_felder else "")
+            if atom in art_eids:
+                art_eid, matched_term, lev_dist = atom, art_eids[atom], 0
+            else:
+                art_eid, matched_term, lev_dist = _fuzzy_match(vogel_art_raw, art_lookup)
+
+            # Kennung: uuid des Papierreviers -> erneutes Übernehmen legt
+            # keine Doppel an
+            rev_uuid = (str(pr_feat.attribute("uuid") or "").strip()
+                        if "uuid" in src_felder else "")
+            if rev_uuid in ("", "NULL"):
+                rev_uuid = ""
+            if rev_uuid and rev_uuid in vorhandene:
+                doppelt += 1
+                continue
             if not art_eid:
                 self._log(f"  ⚠ Art '{vogel_art_raw}' – kein Treffer, leer gesetzt")
             elif lev_dist > 0:
@@ -366,7 +397,7 @@ class PapierreviereExportDialog(QDialog):
                 if idx >= 0:
                     new_feat.setAttribute(idx, val)
 
-            _set("Kennung",         str(_uuid.uuid4()))  # UUID generieren
+            _set("Kennung",         rev_uuid or str(_uuid.uuid4()))
             _set("Status",          self._resolve_combo_eid(self.status_combo))
             _set("Stadium",         self._resolve_combo_eid(self.stadium_combo))
             _set("Zaehleinheit",    self._resolve_combo_eid(self.zaehleinheit_combo))
@@ -374,7 +405,11 @@ class PapierreviereExportDialog(QDialog):
             _set("Artname_deutsch", pr_feat.attribute("Vogel_Art") or "")
             _set("Artengruppe",     VOEGEL_LISTITEMID)
             _set("Anzahl",          pr_feat.attribute("Anzahl"))
-            _set("Bemerkung",       pr_feat.attribute("Bemerkung") or "")
+            bem = str(pr_feat.attribute("Bemerkung") or "")
+            if "KENNUNG" in src_felder and pr_feat.attribute("KENNUNG"):
+                bem = (f"Papierrevier {pr_feat.attribute('KENNUNG')}"
+                       + (f"; {bem}" if bem and bem != "NULL" else ""))
+            _set("Bemerkung",       bem)
             _set("Kartierer",       kartierer_name)   # Text-Feld
             _set("Institution",     institution_eid)  # entityid (ValueRelation-Key)
 
@@ -399,5 +434,6 @@ class PapierreviereExportDialog(QDialog):
         dst_lyr.commitChanges()
         self.bar.setValue(total)
 
-        self._log(f"\n✓ {created} Fundpunkte angelegt  |  {skipped} übersprungen")
+        self._log(f"\n✓ {created} Fundpunkte angelegt  |  {skipped} übersprungen"
+                  + (f"  |  {doppelt} schon übernommen" if doppelt else ""))
         self.run_btn.setEnabled(True)

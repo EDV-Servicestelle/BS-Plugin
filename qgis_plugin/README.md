@@ -6,6 +6,24 @@ Modulares QGIS-Plugin für den Naturschutz-Datentransfer in NRW. Acht integriert
 
 ## Changelog
 
+### v3.4.0 (Dezember 2026)
+- **Brutvögel (QFS):** Anbindung der QFS von LökPlan (Freigabe LANUK vom
+  08.12.2026). Die QFS-Vorlage liegt unverändert unter `data/qfs_vorlage/`
+  (Stand StaR-Schulung 02.07.2026), siehe `HERKUNFT.txt`.
+  - *Projekt anlegen:* StaR-Fläche (53), ÖFS-Fläche (220) oder eigene Fläche
+    als Untersuchungsgebiet, optional Upload zu QFieldCloud.
+  - *Ansicht Büro/Gelände:* Bedienfeld mit Gelände/Auswertung/Nachtrag,
+    Filter nach Art, Kartiergang und Brutstatus (ersetzt „Layer Group
+    Filter“), Einzelstile; Schutz vor Filtern im Bearbeitungsmodus.
+  - *Abgabe an das LANUK:* Prüfbericht (Plausi je Art, Lage, KENNUNG),
+    LökPlan-Modelle „Erstelle_Listen“ und „LANUV-Export“ mit automatischer
+    Sicherung, ZIP mit allen Abgabedateien, Mailtext an beide Adressen.
+  - *Reviere ins Stationsprojekt:* Papierreviere aus QFS-Projekten nur
+    lesend im Stil „Datenauswertung“.
+- Papierreviere → Fundpunkte: Art über die ATOM_ID (= entityid), Kennung aus
+  der uuid des Reviers – erneutes Übernehmen legt keine Doppel an.
+- Die alte Fachschale „Brutvogel“ bleibt ausgeblendet.
+
 ### v3.3.3 (November 2026)
 - Das QField-Plugin der Fundpunkte-Projekte ist jetzt nur noch die Synonymsuche
   „Artenname Synonym Search“ v0.5 von FeelGood GeoSolutions, abgelegt als
@@ -70,6 +88,11 @@ BioSt-GIS
   Fachschalen-Wizard …
   QField-Export …
   ─────────────────────────────────────
+  Brutvögel (QFS) – Projekt anlegen …
+  Brutvögel (QFS) – Ansicht Büro/Gelände
+  Brutvögel (QFS) – Abgabe an das LANUK …
+  Brutvögel (QFS) – Reviere ins Stationsprojekt …
+  ─────────────────────────────────────
   GBIF Artvorkommen …
   Ornitho.de Import …
   ─────────────────────────────────────
@@ -95,6 +118,22 @@ Erstellt vollständige QGIS-Projekte aus mitgelieferten GeoPackages (Offline-Mod
 | Biotopbaum | Bäume, Höhlen, Referenzlisten | ValueRelation |
 
 ---
+
+### Brutvögel (QFS)
+Die QFS von LökPlan bleibt ein **eigenes, unverändertes Projekt**, weil das
+LANUK bei der Abgabe die Original-Dateien `QFS_bv.qgz` und `QFS_bv.gpkg`
+erwartet. BioSt-GIS übernimmt Anlage, Umschalten, Prüfen und Abgabe:
+
+| Schritt | Menü | Was passiert |
+|---|---|---|
+| Anlegen | Projekt anlegen … | Vorlage kopieren, UG (StaR/ÖFS/eigen) in `Untersuchungsgebiet` schreiben, optional QFieldCloud |
+| Erfassen | – | in QField mit dem QFS-Projekt |
+| Auswerten | Ansicht Büro/Gelände | Kartenthemen + Einzelstile umschalten, Art-/Kartiergang-/Brutstatus-Filter |
+| Abgeben | Abgabe an das LANUK … | Prüfbericht → Erstelle_Listen → LANUV-Export → ZIP + Mailtext |
+| Anzeigen | Reviere ins Stationsprojekt … | Papierreviere lesend im Stationsprojekt |
+
+Neue QFS-Fassung von LökPlan: die drei Dateien in `data/qfs_vorlage/`
+austauschen und `VORLAGE_STAND` in `core/qfs.py` anpassen.
 
 ### 2 · QField-Export
 GPKG-Export + QFieldCloud-Upload für Felderfassung. Umpfadung der ValueRelation-Widget-Referenzen auf neue GPKG-Layer-IDs.

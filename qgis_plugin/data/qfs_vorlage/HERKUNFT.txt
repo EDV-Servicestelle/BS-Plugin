@@ -1,0 +1,16 @@
+QFS – Die QGIS-basierte ökologische Flächenstichprobe im Monitoring der Brutvögel NRW
+=======================================================================================
+
+Herausgeber:  LökPlan (Dominik Jablotschkin), im Auftrag des LANUV/LANUK NRW
+Dokumentation: https://wiki.loekplan.de/
+Stand:        Schulungsunterlagen StaR vom 02.07.2026 (QGIS-LTR 3.44.11)
+Nutzung:      Freigabe des LANUK für BioSt-GIS vom 08.12.2026
+
+Die Dateien QFS_bv.qgz, QFS_bv.gpkg und QFS_Logo.png sind die UNVERÄNDERTE
+Vorlage von LökPlan. BioSt-GIS kopiert sie bei der Projektanlage und schreibt
+nur das Untersuchungsgebiet in QFS_bv.gpkg. Stile, Kartenthemen, Formulare
+und die Projektmodelle (NaturaList-Import, Erstelle_Listen, LANUV-Export)
+bleiben unberührt, damit die Abgabe an das LANUK der Original-QFS entspricht.
+
+Neue QFS-Fassung von LökPlan: die drei Dateien hier austauschen und
+VORLAGE_STAND in core/qfs.py anpassen.
