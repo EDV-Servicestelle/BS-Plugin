@@ -1,15 +1,17 @@
-"""
-tools/test_qfs.py – Headless-Test der QFS-Anbindung (core/qfs.py)
+r"""
+tools/qfs_selbsttest.py – Headless-Selbsttest der QFS-Anbindung (core/qfs.py)
 =================================================================
 
 Legt in einem Temp-Ordner ein QFS-Projekt an, füllt künstliche
 Beobachtungen und Reviere ein und prüft Prüfbericht, Ansichten, Filter,
 die LökPlan-Modelle, das Abgabepaket und das Einbinden ins Stationsprojekt.
 Das geöffnete QGIS-Projekt bleibt unberührt (eigener Prozess).
+Bewusst nicht test_*.py: pytest in der CI soll das Skript nicht sammeln,
+es braucht eine QGIS-Installation.
 
 Aufruf mit dem Python der QGIS-Installation, z. B. unter Windows:
 
-    "C:\Program Files\QGIS 3.44.11\bin\python-qgis-ltr.bat" tools\test_qfs.py
+    "C:\Program Files\QGIS 3.44.11\bin\python-qgis-ltr.bat" tools\qfs_selbsttest.py
 
 Ergebnis in der letzten Zeile: ERGEBNIS: ALLES OK
 """
@@ -69,7 +71,7 @@ for i in range(3): beob(i * 5, 0, "Amsel", "A2")          # Amsel plausibel
 beob(200, 0, "Feldlerche", "A2")                           # Feldlerche nur 1×A
 for i in range(3): beob(200 + i * 5, 5, "Amsel", "A2")      # fremde Art im Feldlerchen-Revier
 check(vb.dataProvider().addFeatures(feats)[0], "Beobachtungen geschrieben")
-del vb
+vb = None   # Datei freigeben (statt del, sonst meldet flake8 F821)
 
 pr = QgsVectorLayer(f"{gpkg}|layername=Papierreviere", "pr", "ogr")
 def revier(x, art, kennung, lage="I", plaus=True):
@@ -83,7 +85,7 @@ def revier(x, art, kennung, lage="I", plaus=True):
 r1 = revier(0, "Amsel", f"{f0['nat_id']}-2026-A-001")
 r2 = revier(205, "Feldlerche", f"{f0['nat_id']}-2025-Fl-001-R", lage="I")
 check(pr.dataProvider().addFeatures([r1, r2])[0], "Reviere geschrieben")
-del pr
+pr = None
 
 # 3. Prüfbericht
 meld = qfs.pruefen(gpkg)

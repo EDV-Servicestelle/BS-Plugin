@@ -7,7 +7,7 @@ Brutvögel NRWs“) ist ein fertiges QGIS/QField-Projekt von LökPlan im Auftrag
 des LANUV/LANUK. Das LANUK erwartet bei der Abgabe die Original-Dateien
 QFS_bv.qgz und QFS_bv.gpkg. Deshalb gilt hier:
 
-* Die Vorlage (data/brutvogel/qfs/) wird UNVERÄNDERT kopiert. Geschrieben
+* Die Vorlage (data/qfs_vorlage/) wird UNVERÄNDERT kopiert. Geschrieben
   wird nur das Untersuchungsgebiet in QFS_bv.gpkg.
 * Stile, Kartenthemen und Projektmodelle von LökPlan werden nur benutzt,
   nie umgebaut. Neue QFS-Fassung = Vorlage austauschen.
@@ -34,7 +34,11 @@ import sqlite3
 import zipfile
 
 _PLUGIN_DIR = os.path.dirname(os.path.dirname(__file__))
-VORLAGE_DIR = os.path.join(_PLUGIN_DIR, "data", "brutvogel", "qfs")
+# Bewusst NICHT unter data/brutvogel/: tools/export_from_gpkg.py spiegelt die
+# GeoPackages unter data/ nach styles/, datamodel/, reflists/ – die LökPlan-
+# Vorlage würde dort mit der alten Fachschale (data/brutvogel/QFS_bv.gpkg)
+# kollidieren.
+VORLAGE_DIR = os.path.join(_PLUGIN_DIR, "data", "qfs_vorlage")
 VORLAGE_STAND = "StaR-Schulung 02.07.2026 (QGIS-LTR 3.44)"
 QFS_DATEIEN = ("QFS_bv.qgz", "QFS_bv.gpkg", "QFS_Logo.png")
 QGIS_MINDESTVERSION = 34400          # laut LökPlan: QGIS-LTR 3.44

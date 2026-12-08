@@ -218,7 +218,8 @@ Quelllayer (beliebiges CRS)
 - Bekannt aus dem LökPlan-Modell „Erstelle_Listen“: `Abundanz_pro_100ha`
   enthält die gewichtete Revierzahl (I = 1, R = 0,5), nicht den Wert je
   100 ha. Der Prüfbericht weist darauf hin; das Modell bleibt unverändert.
-- Tests: `tools/test_qfs.py` (headless, ohne GUI).
+- Selbsttest: `tools/qfs_selbsttest.py` (headless, mit dem Python der
+  QGIS-Installation; absichtlich nicht `test_*.py`, damit pytest es nicht sammelt).
 
 ## Bekannte Einschränkungen
 

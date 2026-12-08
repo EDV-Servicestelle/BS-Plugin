@@ -8,7 +8,7 @@ Modulares QGIS-Plugin für den Naturschutz-Datentransfer in NRW. Acht integriert
 
 ### v3.4.0 (Dezember 2026)
 - **Brutvögel (QFS):** Anbindung der QFS von LökPlan (Freigabe LANUK vom
-  08.12.2026). Die QFS-Vorlage liegt unverändert unter `data/brutvogel/qfs/`
+  08.12.2026). Die QFS-Vorlage liegt unverändert unter `data/qfs_vorlage/`
   (Stand StaR-Schulung 02.07.2026), siehe `HERKUNFT.txt`.
   - *Projekt anlegen:* StaR-Fläche (53), ÖFS-Fläche (220) oder eigene Fläche
     als Untersuchungsgebiet, optional Upload zu QFieldCloud.
@@ -132,7 +132,7 @@ erwartet. BioSt-GIS übernimmt Anlage, Umschalten, Prüfen und Abgabe:
 | Abgeben | Abgabe an das LANUK … | Prüfbericht → Erstelle_Listen → LANUV-Export → ZIP + Mailtext |
 | Anzeigen | Reviere ins Stationsprojekt … | Papierreviere lesend im Stationsprojekt |
 
-Neue QFS-Fassung von LökPlan: die drei Dateien in `data/brutvogel/qfs/`
+Neue QFS-Fassung von LökPlan: die drei Dateien in `data/qfs_vorlage/`
 austauschen und `VORLAGE_STAND` in `core/qfs.py` anpassen.
 
 ### 2 · QField-Export

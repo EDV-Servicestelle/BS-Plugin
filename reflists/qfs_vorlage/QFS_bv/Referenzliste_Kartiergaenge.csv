@@ -1,0 +1,14 @@
+kartiergang_nr;startdatum;enddatum;kartiergang_name;kartiergang_farbe;anmerkung
+F;2023-01-01;2023-03-14;Fruehbegehung;0,133,205;
+H1;2023-03-15;2023-04-04;1. Hauptbegehung;15,66,149;
+H2;2023-04-05;2023-04-14;2. Hauptbegehung;55,182,170;
+H3;2023-04-15;2023-04-24;3. Hauptbegehung;0,146,77;
+H4;2023-04-25;2023-05-04;4. Hauptbegehung;145,193,61;
+H5;2023-05-05;2023-05-14;5. Hauptbegehung;250,210,0;
+H6;2023-05-15;2023-05-24;6. Hauptbegehung;234,87,37;
+H7;2023-05-25;2023-06-04;7. Hauptbegehung;206,16,65;
+N1;2023-02-01;2023-03-31;1. Nachtbegehung;106,117,135;
+N2;2023-03-01;2023-05-31;2. Nachtbegehung;109,64,44;
+N3;2023-05-01;2023-06-30;3. Nachtbegehung;0,19,26;
+S1;2023-06-05;2023-06-15;1. Spaetbegehung;237,110,167;
+S2;2023-06-16;2023-12-31;2. Spaetbegehung;221,112,169;
