@@ -203,6 +203,23 @@ Quelllayer (beliebiges CRS)
 
 ---
 
+## Brutvögel (QFS)
+
+- `core/qfs.py` – Vorlage, Projektanlage, Ansichten/Filter, Prüfbericht,
+  Abgabe, Einbinden ins Stationsprojekt. Kein Qt-Widget.
+- `qfs_projekt_dialog.py`, `qfs_ansicht_dock.py`, `qfs_abgabe_dialog.py`,
+  `qfs_einbinden_dialog.py` – Oberfläche.
+- Grundsatz: Die Vorlage von LökPlan wird **nie** verändert (Stile, Themen,
+  Formulare, Projektmodelle). Geschrieben wird nur `Untersuchungsgebiet`.
+- Die Projektmodelle laufen über `processing.run("project:<Name>")`; die
+  Pflicht-Bestätigung wird gesetzt, vorher legt `sicherung()` eine Kopie an.
+- Filter setzen `subsetString` – vor dem Speichern der Abgabe-qgz werden sie
+  aufgehoben. Nie bei aktivem Bearbeitungsmodus filtern (QFS-Schulung).
+- Bekannt aus dem LökPlan-Modell „Erstelle_Listen“: `Abundanz_pro_100ha`
+  enthält die gewichtete Revierzahl (I = 1, R = 0,5), nicht den Wert je
+  100 ha. Der Prüfbericht weist darauf hin; das Modell bleibt unverändert.
+- Tests: `tools/test_qfs.py` (headless, ohne GUI).
+
 ## Bekannte Einschränkungen
 
 - Hydroanalyse: Strahler-Ordnung bei >500 km² langsam → richdem/pysheds installieren

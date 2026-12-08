@@ -25,6 +25,7 @@ class NewProjectPlugin:
                 try: shutil.rmtree(_root)
                 except: pass
         self._actions = []
+        self._qfs_dock = None
 
     # ── Lebenszyklus ──────────────────────────────────────────────────────────
 
@@ -49,6 +50,11 @@ class NewProjectPlugin:
             ("Fundpunkte – Papierreviere → Fundpunkte …", self._papierreviere_export),
             ("Fundpunkte – Export (CSV/XLSX/GPKG) …",   self._fundpunkte_export),
             ("Biotopbäume – Export (CSV/XLSX/GPKG) …",  self._biotopbaum_export),
+            ("─────────────────────────",     None),
+            ("Brutvögel (QFS) – Projekt anlegen …",        self._qfs_projekt),
+            ("Brutvögel (QFS) – Ansicht Büro/Gelände",     self._qfs_ansicht),
+            ("Brutvögel (QFS) – Abgabe an das LANUK …",    self._qfs_abgabe),
+            ("Brutvögel (QFS) – Reviere ins Stationsprojekt …", self._qfs_einbinden),
             ("─────────────────────────",     None),
             ("GISPAD-Export übernehmen …",     self._gispad),
             ("MAKO-Produkte aus GISPAD-Export (Notlösung) …", self._mako),
@@ -81,6 +87,10 @@ class NewProjectPlugin:
         # selbst: dort ist das Hauptfenster evtl. noch nicht sichtbar)
         from qgis.PyQt.QtCore import QTimer
         QTimer.singleShot(4000, lambda: self._pakete_pruefen(still=True))
+
+        # QFS-Projekt geöffnet -> Bedienfeld QFS-Ansicht anbieten
+        from qgis.core import QgsProject
+        QgsProject.instance().readProject.connect(self._qfs_auto)
 
     def _plugin_version(self):
         import configparser as _cp
@@ -119,11 +129,56 @@ class NewProjectPlugin:
         BiotopbaumExportDialog(self.iface.mainWindow()).exec()
 
     def unload(self):
+        try:
+            from qgis.core import QgsProject
+            QgsProject.instance().readProject.disconnect(self._qfs_auto)
+        except (TypeError, RuntimeError):
+            pass
+        if self._qfs_dock is not None:
+            self._qfs_dock.abmelden()
+            self.iface.removeDockWidget(self._qfs_dock)
+            self._qfs_dock.deleteLater()
+            self._qfs_dock = None
         for act in self._actions:
             self.iface.removePluginMenu(self.MENU, act)
         self._actions.clear()
 
     # ── Slots ─────────────────────────────────────────────────────────────────
+
+    def _qfs_projekt(self):
+        from .qfs_projekt_dialog import QfsProjektDialog
+        QfsProjektDialog(self.iface, self.iface.mainWindow()).exec()
+        self._qfs_auto()
+
+    def _qfs_auto(self, *_):
+        """Bei geöffnetem QFS-Projekt das Bedienfeld QFS-Ansicht zeigen."""
+        try:
+            from qgis.core import QgsProject
+            from .core.qfs import ist_qfs_projekt
+            if ist_qfs_projekt(QgsProject.instance()):
+                self._qfs_ansicht()
+        except Exception:
+            from .debug_log import log_exc
+            log_exc("QFS-Ansicht automatisch")
+
+    def _qfs_ansicht(self):
+        from qgis.PyQt.QtCore import Qt
+        from .qfs_ansicht_dock import QfsAnsichtDock
+        if self._qfs_dock is None:
+            self._qfs_dock = QfsAnsichtDock(self.iface, self.iface.mainWindow())
+            self.iface.addDockWidget(Qt.DockWidgetArea.RightDockWidgetArea,
+                                     self._qfs_dock)
+        self._qfs_dock.aktualisieren()
+        self._qfs_dock.show()
+        self._qfs_dock.raise_()
+
+    def _qfs_abgabe(self):
+        from .qfs_abgabe_dialog import QfsAbgabeDialog
+        QfsAbgabeDialog(self.iface, self.iface.mainWindow()).exec()
+
+    def _qfs_einbinden(self):
+        from .qfs_einbinden_dialog import QfsEinbindenDialog
+        QfsEinbindenDialog(self.iface, self.iface.mainWindow()).exec()
 
     def _wizard(self):
         from .new_project_wizard import NewProjectWizard
