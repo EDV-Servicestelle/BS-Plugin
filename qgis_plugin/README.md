@@ -1,8 +1,11 @@
-# BioSt-GIS – QGIS-Plugin (v1.87)
+# BioSt-GIS – QGIS-Plugin
 
-**Biologische Station Kreis Wesel e.V.** · [blinn@bskw.de](mailto:blinn@bskw.de)
+QGIS-Plugin der Biologischen Stationen in NRW, gepflegt von der
+EDV-Servicestelle der Biologischen Stationen ([blinn@bskw.de](mailto:blinn@bskw.de)).
 
-Modulares QGIS-Plugin für den Naturschutz-Datentransfer in NRW. Acht integrierte Werkzeuge für Artdaten-Import, LiDAR-Analyse, Luftbild, Hydroanalyse, Schutzgebiete und QField-Felderfassung.
+Installation, Bedienung und Hilfe stehen in der
+[README des Repositorys](../README.md). Die Version steht in den Tags
+und Releases, nicht in dieser Datei.
 
 ## Changelog
 

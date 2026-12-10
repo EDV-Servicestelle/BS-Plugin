@@ -9,6 +9,10 @@ Entwickelt und gepflegt wird es von der EDV-Servicestelle der Biologischen Stati
 
 **[Aktuelle Version herunterladen](https://github.com/EDV-Servicestelle/BS-Plugin/releases/latest)**
 
+> **Einführung bei den Stationen:** BioSt-GIS wird zunächst ohne zentrale Datenbank
+> eingeführt. Die Schulungen über Multiplikatoren finden im Januar und Anfang
+> Februar 2027 statt. Die Variante mit Datenbank folgt im Laufe des Jahres 2027.
+
 ## Installation
 
 Sie brauchen die aktuelle QGIS-LTR-Version 3.x. Das Plugin läuft ab QGIS 3.28 und
@@ -82,8 +86,10 @@ Beim ersten Öffnen des Projekts fragt QField, ob das Plugin ausgeführt werden 
 Stimmen Sie zu, sonst bleibt die Suche aus. Die Synonymsuche ist ein Zwischenstand.
 Bestehende Projekte erhalten sie erst, wenn Sie **QField-Export …** erneut ausführen.
 
-> **Brutvogel:** Die Fachschale Brutvogel steht vorerst nicht zur Auswahl, weil sie
-> noch nicht sauber arbeitet. Der Menüpunkt zu den Papierrevieren gehört dazu.
+> **Brutvögel:** Brutvögel erfassen Sie nicht über den Wizard, sondern mit der QFS
+> von LökPlan. BioSt-GIS legt diese Projekte an, siehe
+> [Brutvögel mit der QFS](#brutvögel-mit-der-qfs). Die frühere Fachschale Brutvogel
+> bleibt ausgeblendet.
 
 ## Was Sie womit erledigen
 
@@ -97,6 +103,11 @@ Alle Punkte liegen im Menü **Erweiterungen → BioSt-GIS**.
 | Eigene Schreibweisen und Artnamen ergänzen | Fundpunkte – Synonyme verwalten … |
 | Fundhäufigkeit über die Zeit darstellen | Fundpunkte – Zeitreihen-Diagramm … |
 | Fundpunkte ausgeben (CSV, XLSX, GeoPackage) | Fundpunkte – Export (CSV/XLSX/GPKG) … |
+| Papierreviere als Fundpunkte übernehmen | Fundpunkte – Papierreviere → Fundpunkte … |
+| Brutvogelprojekt (QFS) anlegen | Brutvögel (QFS) – Projekt anlegen … |
+| Im QFS-Projekt zwischen Gelände, Auswertung und Nachtrag umschalten | Brutvögel (QFS) – Ansicht Büro/Gelände |
+| QFS-Daten prüfen und an das LANUK abgeben | Brutvögel (QFS) – Abgabe an das LANUK … |
+| QFS-Reviere im Stationsprojekt anzeigen | Brutvögel (QFS) – Reviere ins Stationsprojekt … |
 | Biotopbäume samt Baumhöhlen ausgeben (CSV, XLSX, GeoPackage) | Biotopbäume – Export (CSV/XLSX/GPKG) … |
 | GISPAD-Daten sichern und übernehmen | GISPAD-Export übernehmen … |
 | Maßnahmentabelle und -karte aus GISPAD-Daten erzeugen | MAKO-Produkte aus GISPAD-Export (Notlösung) … |
@@ -123,6 +134,35 @@ angelegt wurden.
 **Sensible Funde:** Fundpunkte mit gesetztem Feld `Sensibel` lässt der Menüpunkt
 **Fundpunkte – Export** aus. Prüfen Sie das Ergebnis trotzdem, bevor Sie Daten
 weitergeben.
+
+## Brutvögel mit der QFS
+
+Für das Brutvogelmonitoring (StaR und ÖFS) nutzen die Stationen die QFS von
+LökPlan. BioSt-GIS bringt die Vorlage unverändert mit (Stand Schulung 02.07.2026,
+Freigabe des LANUK vom 08.12.2026). Stile, Formulare und Modelle von LökPlan
+bleiben unberührt, damit die Abgabe der Original-QFS entspricht.
+
+1. **Projekt anlegen:** Wählen Sie **Brutvögel (QFS) – Projekt anlegen …** und als
+   Untersuchungsgebiet eine StaR-Fläche, eine ÖFS-Fläche oder eine eigene Fläche
+   aus einem Polygonlayer. Auf Wunsch lädt BioSt-GIS das Projekt gleich zu
+   QFieldCloud hoch.
+2. **Im Büro und im Gelände arbeiten:** Sobald ein QFS-Projekt offen ist, erscheint
+   das Bedienfeld **QFS-Ansicht**. Dort schalten Sie zwischen Gelände, Auswertung
+   und Nachtrag um und filtern nach Art, Kartiergang und Brutstatus. Das ersetzt
+   das Plugin „Layer Group Filter“. Filtern Sie nie, solange ein Layer im
+   Bearbeitungsmodus ist. Das Bedienfeld fragt in diesem Fall nach.
+3. **Abgeben:** **Brutvögel (QFS) – Abgabe an das LANUK …** erstellt zuerst einen
+   Prüfbericht, der nichts verändert. Danach laufen die Modelle „Erstelle_Listen“
+   und „LANUV-Export“ von LökPlan, jeweils mit automatischer Sicherung vorher. Zum
+   Schluss entsteht ein ZIP mit allen Abgabedateien und einem zusätzlichen
+   GeoPackage sowie ein Mailtext zum Kopieren.
+4. **Im Stationsprojekt anzeigen:** **Brutvögel (QFS) – Reviere ins
+   Stationsprojekt …** lädt die Papierreviere aus QFS-Projekten nur lesend.
+   Bearbeitet wird weiterhin im QFS-Projekt. Mit **Fundpunkte – Papierreviere →
+   Fundpunkte …** übernehmen Sie die Reviere als Fundpunkte. Erneutes Übernehmen
+   legt keine doppelten Einträge an.
+
+Fehler und offene Fragen zur QFS klären Sie bitte mit dem LANUK.
 
 ## GISPAD-Daten übernehmen
 
