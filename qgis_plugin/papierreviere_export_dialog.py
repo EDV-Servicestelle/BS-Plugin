@@ -14,6 +14,11 @@ Mapping:
   Centroid(geom)           → geom (Point)
   Artengruppe              → '165844'  (Vögel)
   Kartierer/Institution    → aus Projektvariablen
+
+Der Dialog läuft im Stationsprojekt: Dort liegen der Fund-Layer und die
+Referenzlisten aus Referenzen.gpkg. Die Auswahllisten zeigen nur Layer,
+die dazu passen (Fund: Punktlayer mit Artname/Kennung/Artengruppe,
+Arten: Layer mit entityid/term, Papierreviere: Polygonlayer mit Vogel_Art).
 """
 
 import os
@@ -28,7 +33,7 @@ import uuid as _uuid
 from qgis.core import (
     QgsProject, QgsVectorLayer, QgsFeature, QgsGeometry,
     QgsCoordinateReferenceSystem, QgsCoordinateTransform,
-    QgsExpressionContextUtils,
+    QgsExpressionContextUtils, QgsWkbTypes,
 )
 
 _PLUGIN_DIR = os.path.dirname(__file__)
@@ -40,6 +45,35 @@ VOEGEL_LISTITEMID = "165844"
 DEFAULT_STATUS      = 42734    # "keine Angabe"
 DEFAULT_STADIUM     = 139716   # "keine Angabe"
 DEFAULT_ZAEHLEINHEIT= 139718   # "Individuen / Einzeltiere"
+
+# Felder, an denen Fund-Layer, Artenliste und Papierreviere erkannt werden
+FUND_FELDER    = ("Artname", "Kennung", "Artengruppe")
+ARTEN_FELDER   = ("entityid", "term")
+REVIER_FELDER  = ("Vogel_Art",)
+
+
+def _hat_felder(lyr, felder):
+    if not isinstance(lyr, QgsVectorLayer) or not lyr.isValid():
+        return False
+    namen = set(lyr.fields().names())
+    return all(f in namen for f in felder)
+
+
+def _ist_fund_layer(lyr):
+    """Punktlayer mit den Pflichtfeldern der Tabelle Fund (Anlage A)."""
+    return (_hat_felder(lyr, FUND_FELDER)
+            and lyr.geometryType() == QgsWkbTypes.PointGeometry)
+
+
+def _ist_arten_layer(lyr):
+    """Referenzliste mit entityid/term (Arten aus Referenzen.gpkg)."""
+    return _hat_felder(lyr, ARTEN_FELDER)
+
+
+def _ist_revier_layer(lyr):
+    """Polygonlayer mit Vogel_Art (Papierreviere der QFS)."""
+    return (_hat_felder(lyr, REVIER_FELDER)
+            and lyr.geometryType() == QgsWkbTypes.PolygonGeometry)
 
 
 
@@ -123,17 +157,18 @@ class PapierreviereExportDialog(QDialog):
 
         # Quell-Layer Papierreviere
         self.src_combo = QComboBox()
-        self._fill_combo(self.src_combo, geom_types=["Polygon", "MultiPolygon"])
+        self._fill_combo(self.src_combo, _ist_revier_layer, name_hint="Papierreviere")
         form.addRow("Papierreviere-Layer:", self.src_combo)
 
         # Ziel-Layer Fund
         self.dst_combo = QComboBox()
-        self._fill_combo(self.dst_combo, name_hint="Fund")
+        self._fill_combo(self.dst_combo, _ist_fund_layer, name_hint="Fund")
         form.addRow("Fund-Layer (Ziel):", self.dst_combo)
 
         # Referenz-Layer Arten
         self.ref_combo = QComboBox()
-        self._fill_combo(self.ref_combo, name_hint="Arten")
+        self._fill_combo(self.ref_combo, _ist_arten_layer, name_hint="Arten",
+                         leer_text="(keine – Art nur über ATOM_ID)")
         form.addRow("Arten-Referenz-Layer:", self.ref_combo)
 
         # Standardwerte für ValueRelation-Felder
@@ -175,27 +210,48 @@ class PapierreviereExportDialog(QDialog):
         bb.addButton("Schließen", QDialogButtonBox.ButtonRole.RejectRole).clicked.connect(self.reject)
         lo.addWidget(bb)
 
-    def _fill_combo(self, combo, geom_types=None, name_hint=None):
+        self._pruefe_voraussetzungen()
+
+    def _pruefe_voraussetzungen(self):
+        """Sperrt „Transformieren“, wenn Fund- oder Revier-Layer fehlen."""
+        fehlt = []
+        if self.src_combo.count() == 0:
+            fehlt.append("kein Papierreviere-Layer (Polygon mit Feld Vogel_Art)")
+        if self.dst_combo.count() == 0:
+            fehlt.append("kein Fund-Layer (Punktlayer mit den Feldern "
+                         + ", ".join(FUND_FELDER) + ")")
+        if fehlt:
+            self._log("⚠ Im aktuellen Projekt fehlt: " + "; ".join(fehlt) + ".")
+            self._log("Bitte im Stationsprojekt ausführen und die Papierreviere "
+                      "dort über „Brutvögel (QFS) → Reviere ins Stationsprojekt“ "
+                      "laden. Im QFS-Projekt selbst gibt es keinen Fund-Layer.")
+            self.run_btn.setEnabled(False)
+        elif self.ref_combo.currentData() is None:
+            self._log("Hinweis: Keine Artenliste mit entityid geladen. Die Art "
+                      "wird nur über die ATOM_ID der Papierreviere gesetzt.")
+
+    def _fill_combo(self, combo, passt, name_hint=None, leer_text=None):
         combo.clear()
+        if leer_text:
+            combo.addItem(leer_text, None)
         for lyr in QgsProject.instance().mapLayers().values():
-            if not isinstance(lyr, QgsVectorLayer):
-                continue
-            if geom_types:
-                gtype = lyr.geometryType().name if hasattr(lyr.geometryType(), 'name') else str(lyr.geometryType())
-                wkb = lyr.wkbType()
-                # Polygon-Check
-                geom_ok = any(gt.lower() in str(wkb).lower() for gt in geom_types) or \
-                          lyr.geometryType() == 2  # Polygon = 2
-                if not geom_ok:
-                    continue
-            combo.addItem(lyr.name(), lyr)
+            if passt(lyr):
+                combo.addItem(lyr.name(), lyr)
 
         # Vorauswahl per Name-Hinweis
         if name_hint:
             for i in range(combo.count()):
+                if combo.itemData(i) is None:
+                    continue
                 if name_hint.lower() in combo.itemText(i).lower():
                     combo.setCurrentIndex(i)
                     break
+            else:
+                # sonst den ersten echten Layer vorwählen
+                for i in range(combo.count()):
+                    if combo.itemData(i) is not None:
+                        combo.setCurrentIndex(i)
+                        break
 
     def _fill_ref_combo(self, combo, layer_name, default_eid):
         """Befüllt ein editierbares ComboBox mit Fuzzy-Suche (Levenshtein)."""
@@ -209,6 +265,7 @@ class PapierreviereExportDialog(QDialog):
         for lyr in QgsProject.instance().mapLayers().values():
             if not isinstance(lyr, QgsVectorLayer): continue
             if lyr.name().lower() != layer_name.lower(): continue
+            if not _hat_felder(lyr, ARTEN_FELDER): continue
             for f in lyr.getFeatures():
                 eid  = f.attribute("entityid")
                 term = f.attribute("term") or ""
@@ -295,6 +352,14 @@ class PapierreviereExportDialog(QDialog):
             self._log("⚠ Bitte Quell- und Ziel-Layer auswählen.")
             self.run_btn.setEnabled(True)
             return
+        # Layer können seit dem Öffnen des Dialogs entfernt oder geändert sein
+        if not _ist_revier_layer(src_lyr) or not _ist_fund_layer(dst_lyr):
+            self._log("⚠ Papierreviere- oder Fund-Layer passt nicht (mehr). "
+                      "Bitte den Dialog neu öffnen.")
+            self.run_btn.setEnabled(True)
+            return
+        if ref_lyr is not None and not _ist_arten_layer(ref_lyr):
+            ref_lyr = None
 
         # Projektvariablen
         proj = QgsProject.instance()
@@ -316,10 +381,12 @@ class PapierreviereExportDialog(QDialog):
         art_lookup = {}   # _normalize(name) → (entityid, orig_term)
         art_eids   = {}   # entityid → Name_deutsch (QFS-ATOM_ID = entityid)
         if ref_lyr:
+            mit_de = "Name_deutsch" in ref_lyr.fields().names()
             for feat in ref_lyr.getFeatures():
                 eid  = str(feat.attribute("entityid") or "")
                 wiss = (feat.attribute("term")         or "").strip()
-                de   = (feat.attribute("Name_deutsch") or "").strip()
+                de   = ((feat.attribute("Name_deutsch") or "").strip()
+                        if mit_de else "")
                 if wiss: art_lookup[_normalize(wiss)] = (eid, wiss)
                 if de:   art_lookup[_normalize(de)]   = (eid, de)
                 if eid:  art_eids[eid] = de or wiss
@@ -369,8 +436,13 @@ class PapierreviereExportDialog(QDialog):
             # QFS: ATOM_ID entspricht der entityid der Artenliste
             atom = (str(pr_feat.attribute("ATOM_ID") or "").strip()
                     if "ATOM_ID" in src_felder else "")
+            if atom in ("NULL",):
+                atom = ""
             if atom in art_eids:
                 art_eid, matched_term, lev_dist = atom, art_eids[atom], 0
+            elif atom and not art_eids:
+                # ohne Artenliste: ATOM_ID ist die entityid der Artenliste
+                art_eid, matched_term, lev_dist = atom, vogel_art_raw, 0
             else:
                 art_eid, matched_term, lev_dist = _fuzzy_match(vogel_art_raw, art_lookup)
 
@@ -431,7 +503,12 @@ class PapierreviereExportDialog(QDialog):
             dst_lyr.addFeature(new_feat)
             created += 1
 
-        dst_lyr.commitChanges()
+        if not dst_lyr.commitChanges():
+            fehler = "; ".join(dst_lyr.commitErrors())
+            dst_lyr.rollBack()
+            self._log(f"⚠ Speichern im Fund-Layer fehlgeschlagen: {fehler}")
+            self.run_btn.setEnabled(True)
+            return
         self.bar.setValue(total)
 
         self._log(f"\n✓ {created} Fundpunkte angelegt  |  {skipped} übersprungen"
